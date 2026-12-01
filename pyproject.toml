@@ -1,0 +1,24 @@
+[project]
+name = "ltts"
+version = "2.0.0"
+description = "Leitura de Texto para Fala 100% local: OCR (EasyOCR) + voz neural (Piper) com interface web local"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "models"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "models: exige modelos reais em models/ (pulado se ausentes)",
+]
+filterwarnings = ["ignore::DeprecationWarning"]

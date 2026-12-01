@@ -1,6 +1,14 @@
-streamlit
-opencv-python-headless
-gTTS
-numpy
-pytesseract
-pillow
+# Dependências de runtime do LTTS (Python 3.12).
+# torch/torchvision são instalados antes, pelo install.bat, a partir do índice CPU:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+easyocr==1.7.2
+piper-tts==1.8.0
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+pypdfium2==5.15.2
+opencv-python-headless==5.1.0.95
+numpy==2.5.4
+pillow==13.0.0
+cryptography==50.0.2
+segno==1.6.6

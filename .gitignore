@@ -1,0 +1,25 @@
+# Ambiente virtual e caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Modelos baixados pelo install.bat (scripts/setup_models.py)
+models/
+*.part
+
+# Saídas de áudio
+*.wav
+*.mp3
+
+# Local / editor
+.env
+.vscode/
+
+# Builds
+build/
+dist/
+
+# Certificado autoassinado do modo celular (gerado pelo python -m ltts --lan)
+certs/
