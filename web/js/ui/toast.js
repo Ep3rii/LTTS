@@ -57,8 +57,24 @@ export function toast(message, { kind = "info", timeout = 5000, action = null, i
   return { close };
 }
 
+// Saindo da página (navegação/recarga): o navegador cancela downloads e leituras em andamento
+// e as promessas rejeitam ("Sem conexão…", "Load failed"). Não é erro para o usuário: ignorar.
+let leaving = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    leaving = true;
+  });
+  window.addEventListener("beforeunload", () => {
+    leaving = true;
+  });
+  window.addEventListener("pageshow", () => {
+    leaving = false; // voltou pelo bfcache
+  });
+}
+export const isLeavingPage = () => leaving;
+
 export function showError(err, fallback = "Algo deu errado.") {
-  if (err?.name === "AbortError") return;
+  if (err?.name === "AbortError" || leaving) return;
   console.error(err);
   const msg = typeof err === "string" ? err : err?.message || fallback;
   toast(msg, { kind: "error" });

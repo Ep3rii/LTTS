@@ -22,7 +22,11 @@ export const test = base.extend({
       // download automático dos dados do OCR no 1º acesso), o próprio navegador relata
       // "Cache API operation failed: Context is stopped" — o documento já foi descartado e o
       // tratamento de erro (que existe) nunca chega a rodar. Não é visível ao usuário.
-      const allowConsoleErrors = browserName === "webkit" ? [...allowed, /^Context is stopped$/] : allowed;
+      // Idem para carregamentos do PRÓPRIO servidor cancelados pela navegação: o WebKit os
+      // relata como "<url> due to access control checks." (só 127.0.0.1 — CORS real com outro
+      // host continuaria falhando, e requisições externas já são barradas acima).
+      const webkitNavNoise = [/^Context is stopped$/, /127\.0\.0\.1:\d+\/\S* due to access control checks\.$/];
+      const allowConsoleErrors = browserName === "webkit" ? [...allowed, ...webkitNavNoise] : allowed;
       const external = [];
       const consoleErrors = [];
       context.on("request", (req) => {
