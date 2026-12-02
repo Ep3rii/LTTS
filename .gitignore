@@ -6,7 +6,7 @@ blob-report/
 .vitest/
 coverage/
 
-# Restos locais da versão Python (v2.0.0-python)
+# Restos locais da versão Python (v2.0.0)
 /.venv/
 /models/
 /certs/

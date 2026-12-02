@@ -244,10 +244,10 @@ docs/ARCHITECTURE.md    arquitetura e contratos dos módulos
 ## Versão anterior (Python)
 
 A versão 2 (servidor Python com FastAPI + EasyOCR + Piper, com modo celular pela rede local) está
-preservada na tag **[`v2.0.0-python`](https://github.com/Ep3rii/LTTS/tree/v2.0.0-python)**:
+preservada na tag **[`v2.0.0`](https://github.com/Ep3rii/LTTS/releases/tag/v2.0.0)**:
 
 ```sh
-git checkout v2.0.0-python
+git checkout v2.0.0
 ```
 
 ## Licenças

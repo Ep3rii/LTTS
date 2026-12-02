@@ -5,7 +5,7 @@ LTTS lê texto (OCR) de **câmera, imagens e PDFs** e o **fala em voz alta**. Tu
 servidor de aplicação. O GitHub Pages só entrega arquivos estáticos; depois do 1º acesso o
 service worker guarda tudo e o app funciona **offline**. Instalável (PWA).
 
-A versão anterior (Python/FastAPI/EasyOCR) está preservada na tag `v2.0.0-python`.
+A versão anterior (Python/FastAPI/EasyOCR) está preservada na tag `v2.0.0` (release v2.0.0).
 
 ## Decisões (do usuário)
 
