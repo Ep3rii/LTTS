@@ -50,7 +50,8 @@ export default defineConfig({
   workers: 2,
   retries: CI ? 1 : 0,
   forbidOnly: CI,
-  reporter: CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  // "github": cada falha vira uma anotação pública na execução do Actions (sem precisar de login).
+  reporter: CI ? [["github"], ["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL: `http://127.0.0.1:${PORT}/LTTS/`,
     locale: "pt-BR",
