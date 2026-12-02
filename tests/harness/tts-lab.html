@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>LTTS — laboratório de voz</title>
+<style>body{font:16px system-ui;margin:16px}button{min-height:48px;margin:4px}pre{white-space:pre-wrap;background:#eee;padding:8px}</style>
+</head>
+<body>
+<h1>Laboratório de voz (dev)</h1>
+<textarea id="text" rows="4" cols="60">Olá! Esta é a voz neural do LTTS, rodando no seu navegador. A leitura acontece frase a frase, sem enviar nada para a internet. Até logo.</textarea><br>
+<button id="dl">Baixar Piper</button>
+<button id="piper">Falar (Piper)</button>
+<button id="sys">Falar (sistema)</button>
+<button id="stop">Parar</button>
+<button id="wav">Baixar WAV</button>
+<pre id="log" aria-live="polite"></pre>
+<script type="module" src="./tts-lab.js"></script>
+</body>
+</html>

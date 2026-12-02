@@ -1,25 +1,20 @@
-# Ambiente virtual e caches
-.venv/
+# Dependências e saídas de teste
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+.vitest/
+coverage/
+
+# Restos locais da versão Python (v2.0.0-python)
+/.venv/
+/models/
+/certs/
 __pycache__/
-*.pyc
-.pytest_cache/
-.ruff_cache/
 
-# Modelos baixados pelo install.bat (scripts/setup_models.py)
-models/
-*.part
-
-# Saídas de áudio
-*.wav
-*.mp3
-
-# Local / editor
-.env
+# Sistema/editor
+.DS_Store
+Thumbs.db
 .vscode/
-
-# Builds
-build/
-dist/
-
-# Certificado autoassinado do modo celular (gerado pelo python -m ltts --lan)
-certs/
+*.log
+.env

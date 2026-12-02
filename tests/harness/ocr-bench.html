@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LTTS — benchmark de OCR</title>
+    <style>
+      body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+      table { border-collapse: collapse; margin-top: 12px; }
+      td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: right; }
+      td:first-child, th:first-child { text-align: left; }
+      pre { white-space: pre-wrap; background: #f4f4f4; padding: 8px; }
+      #thumbs img { max-width: 220px; max-height: 160px; margin: 4px; border: 1px solid #ccc; }
+    </style>
+  </head>
+  <body>
+    <h1>Benchmark de OCR (imagens adversas)</h1>
+    <p>
+      <button id="run" type="button">Rodar (baseline, balanced, max)</button>
+      <button id="show" type="button">Mostrar imagens</button>
+    </p>
+    <div id="thumbs"></div>
+    <pre id="log" aria-live="polite"></pre>
+    <div id="table"></div>
+    <script type="module">
+      import { runBench, makeImages } from "./ocr-bench.js";
+      window.runBench = runBench;
+      window.makeImages = makeImages;
+      window.benchReady = true;
+      const log = (s) => (document.getElementById("log").textContent += s + "\n");
+      document.getElementById("show").onclick = async () => {
+        const box = document.getElementById("thumbs");
+        box.textContent = "";
+        for (const img of await makeImages()) {
+          const el = document.createElement("img");
+          el.src = URL.createObjectURL(img.blob);
+          el.alt = img.label;
+          el.title = img.label;
+          box.append(el);
+        }
+      };
+      document.getElementById("run").onclick = async () => {
+        const { load, rows } = await runBench({ log });
+        log(JSON.stringify(load));
+        const ids = [...new Set(rows.map((r) => r.id))];
+        const modes = [...new Set(rows.map((r) => r.mode))];
+        let html = "<table><tr><th>cenário</th>" + modes.map((m) => `<th>${m} CER</th><th>${m} ms</th>`).join("") + "</tr>";
+        for (const id of ids) {
+          html += `<tr><td>${id}</td>`;
+          for (const m of modes) {
+            const r = rows.find((x) => x.id === id && x.mode === m);
+            html += `<td>${(r.cer * 100).toFixed(1)}%</td><td>${r.ms}</td>`;
+          }
+          html += "</tr>";
+        }
+        document.getElementById("table").innerHTML = html + "</table>";
+      };
+    </script>
+  </body>
+</html>

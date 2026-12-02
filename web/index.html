@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Leia texto de fotos, câmera e PDFs e ouça em voz alta. Funciona offline; nada sai do seu aparelho.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="LTTS">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>LTTS — Leitor de Texto</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-tab="camera">
+  <a class="skip-link" href="#main">Pular para o conteúdo</a>
+
+  <header class="app-header">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="2" y="2" width="28" height="28" rx="7" fill="currentColor"/>
+        <path d="M9 10h9M9 15h7M9 20h5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M21 13.5c1.6 1.4 1.6 3.6 0 5M23.6 11c3 2.7 3 7.3 0 10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/>
+      </svg>
+      <div class="brand-text">
+        <h1>LTTS</h1>
+        <p class="tagline">Lê textos em voz alta · tudo no seu aparelho</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="net-status" class="net-pill" data-online="true">
+        <span class="net-dot" aria-hidden="true"></span><span class="net-label">Online</span>
+      </span>
+      <button id="install-btn" class="btn btn-small" type="button" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Instalar app</span>
+      </button>
+      <button id="settings-btn" class="btn btn-header" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-dialog">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span class="btn-label">Configurações</span>
+      </button>
+    </div>
+  </header>
+  <p id="app-status" class="visually-hidden" role="status">Carregando…</p>
+
+  <div class="banners">
+    <div id="fatal" class="banner" data-kind="error" role="alert" hidden></div>
+    <div id="setup-banner" class="banner" data-kind="info" role="status" hidden>
+      <div class="banner-main">
+        <p id="setup-text">Preparando para uso offline…</p>
+        <progress id="setup-progress" max="1" aria-labelledby="setup-text"></progress>
+      </div>
+      <div class="banner-actions">
+        <button id="setup-retry" class="btn btn-small" type="button" hidden>Tentar de novo</button>
+        <button id="setup-dismiss" class="btn btn-small" type="button" hidden>Fechar</button>
+      </div>
+    </div>
+    <div id="ios-hint" class="banner" data-kind="info" hidden>
+      <div class="banner-main">
+        <p>Para instalar no iPhone/iPad: toque em <strong>Compartilhar</strong>
+          <svg class="icon icon-inline" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          e depois em <strong>Adicionar à Tela de Início</strong>.</p>
+      </div>
+      <div class="banner-actions">
+        <button id="ios-hint-close" class="btn btn-small" type="button">Entendi</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <main id="main" class="workspace" tabindex="-1">
+      <nav class="tabs" role="tablist" aria-label="Fonte do texto">
+        <button id="tab-camera" class="tab" role="tab" type="button" aria-selected="true" aria-controls="panel-camera" data-tab="camera">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>Câmera</span>
+        </button>
+        <button id="tab-images" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel-images" data-tab="images" tabindex="-1">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="15.5" cy="9.5" r="1.5" fill="currentColor"/></svg>
+          <span>Imagens</span>
+        </button>
+        <button id="tab-pdf" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel-pdf" data-tab="pdf" tabindex="-1">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 12h6M9.5 15h6M9.5 18h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span>PDF</span>
+        </button>
+        <button id="tab-history" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel-history" data-tab="history" tabindex="-1">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Histórico</span>
+        </button>
+      </nav>
+
+      <!-- Câmera -->
+      <section id="panel-camera" class="tab-panel panel-camera" role="tabpanel" aria-labelledby="tab-camera">
+        <div class="video-wrap">
+          <video id="video" playsinline muted autoplay aria-label="Imagem da câmera"></video>
+          <div id="camera-placeholder" class="video-placeholder">
+            <svg class="placeholder-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+            <p id="camera-placeholder-text">Aponte a câmera para um texto e ouça a leitura.</p>
+            <div class="placeholder-actions">
+              <button id="camera-start" class="btn btn-primary btn-lg" type="button">Ligar câmera</button>
+              <button id="photo-btn" class="btn btn-lg btn-on-dark" type="button">Tirar foto</button>
+            </div>
+          </div>
+          <input id="photo-input" class="visually-hidden" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+          <span id="camera-state" class="state-pill" data-state="off" role="status">Câmera desligada</span>
+          <div class="cam-top-actions">
+            <button id="torch-btn" class="fab fab-small" type="button" aria-pressed="false" aria-label="Ligar lanterna" title="Ligar lanterna" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4l-3 4v10h-4V11L7 7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 7h10" stroke="currentColor" stroke-width="1.8"/></svg>
+            </button>
+            <button id="camera-off" class="fab fab-small" type="button" aria-label="Desligar câmera" title="Desligar câmera" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div id="cam-fabs" class="cam-fabs" hidden>
+            <div class="fab-group fab-group-start">
+              <button id="photo-fab" class="fab" type="button" title="Tirar foto com o app da câmera">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                <span class="fab-label">Foto</span>
+              </button>
+              <button id="continuous-btn" class="fab" type="button" aria-pressed="false" title="Leitura contínua: lê sozinho quando a imagem fica parada">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2M21 12a9 9 0 0 1-15.5 6.2M18.5 2.5v3.3h-3.3M5.5 21.5v-3.3h3.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>
+                <span class="fab-label">Contínua</span>
+              </button>
+            </div>
+            <button id="capture-btn" class="fab fab-capture" type="button" aria-label="Capturar e ler" title="Capturar e ler (Espaço)" aria-keyshortcuts="Space" disabled>
+              <span class="capture-ring" aria-hidden="true"></span>
+            </button>
+            <div class="fab-group fab-group-end">
+              <button id="switch-camera" class="fab" type="button" title="Trocar câmera" hidden>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2M20 4v4h-4M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="fab-label">Trocar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <p id="camera-hint" class="hint camera-hint" hidden>
+          <kbd>Espaço</kbd> captura. Na leitura contínua, o texto é lido em voz alta quando a imagem fica parada e muda.
+        </p>
+      </section>
+
+      <!-- Imagens -->
+      <section id="panel-images" class="tab-panel" role="tabpanel" aria-labelledby="tab-images" hidden>
+        <div id="dropzone" class="dropzone">
+          <svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <p class="dz-title"><span class="pointer-fine">Arraste imagens aqui, cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> ou</span><span class="pointer-coarse">Escolha fotos da galeria ou arquivos</span></p>
+          <button id="file-btn" class="btn btn-primary btn-lg" type="button">Escolher imagens</button>
+          <input id="file-input" class="visually-hidden" type="file" accept="image/*,application/pdf,.pdf" multiple tabindex="-1" aria-hidden="true">
+          <p class="hint">Uma imagem mostra a prévia do processamento; várias são lidas em lote.</p>
+        </div>
+        <div id="batch" class="batch" hidden>
+          <div class="batch-head">
+            <p id="batch-summary" class="batch-summary" role="status"></p>
+            <button id="batch-cancel" class="btn btn-small" type="button" hidden>Cancelar lote</button>
+          </div>
+          <progress id="batch-progress" max="1" value="0" aria-labelledby="batch-summary"></progress>
+          <ol id="batch-list" class="batch-list"></ol>
+        </div>
+      </section>
+
+      <!-- PDF -->
+      <section id="panel-pdf" class="tab-panel" role="tabpanel" aria-labelledby="tab-pdf" hidden>
+        <div id="pdf-dropzone" class="dropzone">
+          <svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.5 12h6M9.5 15h6M9.5 18h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <p class="dz-title"><span class="pointer-fine">Arraste um PDF aqui ou</span><span class="pointer-coarse">Escolha um arquivo PDF</span></p>
+          <button id="pdf-btn" class="btn btn-primary btn-lg" type="button">Escolher PDF</button>
+          <input id="pdf-input" class="visually-hidden" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
+          <label class="switch">
+            <input id="pdf-force-ocr" type="checkbox">
+            <span>Forçar OCR (ignorar o texto embutido)</span>
+          </label>
+          <p class="hint">PDFs com texto são lidos na hora; páginas escaneadas passam pelo OCR.</p>
+        </div>
+        <div id="pdf-status" class="progress-box" hidden>
+          <p id="pdf-progress-label" role="status"></p>
+          <div class="progress-row">
+            <progress id="pdf-progress" max="1" value="0" aria-labelledby="pdf-progress-label"></progress>
+            <button id="pdf-cancel" class="btn btn-small" type="button" hidden>Cancelar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Histórico -->
+      <section id="panel-history" class="tab-panel" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <div class="history-toolbar">
+          <label for="history-search" class="visually-hidden">Buscar no histórico</label>
+          <input id="history-search" class="input" type="search" placeholder="Buscar no histórico…" autocomplete="off" enterkeyhint="search">
+        </div>
+        <p id="history-off" class="notice" hidden>Salvar no histórico está desligado em Configurações: novas leituras não aparecem aqui.</p>
+        <ul id="history-list" class="history-list" aria-label="Leituras salvas"></ul>
+        <p id="history-empty" class="empty">Nenhuma leitura salva ainda.</p>
+        <button id="history-more" class="btn history-more" type="button" hidden>Carregar mais</button>
+        <div class="history-footer">
+          <button id="history-export-json" class="btn btn-small" type="button">Exportar JSON</button>
+          <button id="history-export-txt" class="btn btn-small" type="button">Exportar TXT</button>
+          <button id="history-clear" class="btn btn-small btn-ghost-danger" type="button">Limpar tudo</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Resultado (comum) -->
+    <section id="result-panel" class="result" aria-labelledby="result-title" data-expanded="false" data-empty="true" data-busy="false">
+      <button id="sheet-toggle" class="sheet-handle" type="button" aria-expanded="false" aria-controls="result-panel" aria-label="Expandir o texto lido"></button>
+      <div class="result-head">
+        <h2 id="result-title">Texto lido</h2>
+        <span id="speech-state" class="speech-state"></span>
+      </div>
+      <p id="result-status" class="result-status" role="status" aria-live="polite"></p>
+      <progress id="result-progress" class="result-progress" max="1" hidden aria-label="Progresso da leitura"></progress>
+      <dl class="meta" aria-live="polite">
+        <div><dt>Tipo</dt><dd id="result-type">—</dd></div>
+        <div><dt>Confiança</dt><dd id="result-conf">—</dd></div>
+        <div><dt>Passes</dt><dd id="result-passes">—</dd></div>
+        <div><dt>Corrigidas</dt><dd id="result-corrected">—</dd></div>
+        <div><dt>Tempo</dt><dd id="result-time">—</dd></div>
+      </dl>
+      <label for="result-text" class="visually-hidden">Texto reconhecido (editável)</label>
+      <textarea id="result-text" class="result-text" rows="10" spellcheck="true" aria-busy="false"
+                placeholder="O texto reconhecido aparece aqui. Você pode editá-lo antes de ouvir."></textarea>
+      <div class="result-actions">
+        <button id="speak-btn" class="btn btn-primary" type="button" aria-keyshortcuts="Control+Enter">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Ouvir</span>
+        </button>
+        <button id="stop-btn" class="btn" type="button" aria-keyshortcuts="Escape">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/></svg>
+          <span>Parar</span>
+        </button>
+        <button id="copy-btn" class="btn" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>Copiar</span>
+        </button>
+        <button id="share-btn" class="btn" type="button" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Compartilhar</span>
+        </button>
+        <button id="download-txt" class="btn" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>.txt</span>
+        </button>
+        <button id="download-wav" class="btn" type="button" aria-disabled="true" aria-describedby="wav-hint">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>.wav</span>
+        </button>
+      </div>
+      <p id="wav-hint" class="hint wav-hint" hidden></p>
+      <details id="compare" class="compare" hidden>
+        <summary>Imagem original × processada</summary>
+        <div class="compare-grid">
+          <figure>
+            <figcaption>Original</figcaption>
+            <img id="compare-original" alt="Imagem original">
+          </figure>
+          <figure>
+            <figcaption>Processada (usada no OCR)</figcaption>
+            <img id="compare-processed" alt="Imagem pré-processada usada no OCR">
+          </figure>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <!-- Configurações -->
+  <dialog id="settings-dialog" class="dialog dialog-settings" aria-labelledby="settings-title">
+    <div class="dialog-head">
+      <h2 id="settings-title">Configurações</h2>
+      <button id="settings-close" class="btn btn-icon" type="button" aria-label="Fechar configurações">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <section class="settings-section" aria-labelledby="set-ocr-title">
+        <h3 id="set-ocr-title">Leitura (OCR)</h3>
+        <div class="field">
+          <label for="pref-langs">Idioma do texto</label>
+          <select id="pref-langs" class="input">
+            <option value="por+eng">Português e inglês</option>
+            <option value="por">Português</option>
+            <option value="eng">Inglês</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pref-quality">Qualidade</label>
+          <select id="pref-quality" class="input" aria-describedby="pref-quality-hint">
+            <option value="fast">Rápida (1 passe)</option>
+            <option value="balanced">Equilibrada (recomendada)</option>
+            <option value="max">Máxima (3 passes, mais lenta)</option>
+          </select>
+          <p id="pref-quality-hint" class="hint">A leitura contínua da câmera sempre usa o modo rápido.</p>
+        </div>
+        <label class="switch">
+          <input id="pref-page-detection" type="checkbox">
+          <span>Detectar e endireitar a página (fotos de documentos)</span>
+        </label>
+        <label class="switch">
+          <input id="pref-dictionary" type="checkbox">
+          <span>Corrigir palavras com o dicionário de português</span>
+        </label>
+      </section>
+
+      <section class="settings-section" aria-labelledby="set-voice-title">
+        <h3 id="set-voice-title">Voz</h3>
+        <div class="field">
+          <label for="pref-engine">Motor de voz</label>
+          <select id="pref-engine" class="input" aria-describedby="pref-engine-hint">
+            <option value="system">Vozes do sistema</option>
+            <option value="piper">Voz neural Faber (pt-BR, offline)</option>
+          </select>
+          <p id="pref-engine-hint" class="hint"></p>
+        </div>
+        <div id="pref-voice-wrap" class="field">
+          <label for="pref-voice">Voz do sistema</label>
+          <select id="pref-voice" class="input">
+            <option value="">Automática (melhor voz em português)</option>
+          </select>
+          <p id="pref-voice-hint" class="hint" hidden></p>
+        </div>
+        <div class="field">
+          <label for="pref-speed">Velocidade <output id="pref-speed-value" for="pref-speed">1,0×</output></label>
+          <input id="pref-speed" type="range" min="0.5" max="2" step="0.1" value="1">
+        </div>
+        <div class="field-row">
+          <button id="pref-test-voice" class="btn btn-small" type="button">Testar voz</button>
+        </div>
+        <label class="switch">
+          <input id="pref-auto-speak" type="checkbox">
+          <span>Falar automaticamente depois de ler</span>
+        </label>
+      </section>
+
+      <section class="settings-section" aria-labelledby="set-general-title">
+        <h3 id="set-general-title">Geral</h3>
+        <label class="switch">
+          <input id="pref-save-history" type="checkbox">
+          <span>Salvar leituras no histórico (só neste aparelho)</span>
+        </label>
+        <div class="field">
+          <label for="pref-theme">Tema</label>
+          <select id="pref-theme" class="input">
+            <option value="auto">Automático (do sistema)</option>
+            <option value="light">Claro</option>
+            <option value="dark">Escuro</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="set-offline-title">
+        <h3 id="set-offline-title">Dados offline</h3>
+        <div class="offline-row">
+          <div class="offline-info">
+            <strong>Leitura de texto (OCR)</strong>
+            <p id="offline-ocr-state" class="offline-state" role="status">Verificando…</p>
+            <progress id="offline-ocr-progress" max="1" hidden aria-label="Download dos dados do OCR"></progress>
+          </div>
+          <div class="offline-actions">
+            <button id="offline-ocr-download" class="btn btn-small" type="button" hidden>Baixar dados do OCR</button>
+            <button id="offline-ocr-remove" class="btn btn-small btn-ghost-danger" type="button" hidden>Remover</button>
+          </div>
+        </div>
+        <div class="offline-row">
+          <div class="offline-info">
+            <strong>Voz neural (Piper Faber, pt-BR)</strong>
+            <p id="offline-piper-state" class="offline-state" role="status">Verificando…</p>
+            <progress id="offline-piper-progress" max="1" hidden aria-label="Download da voz neural"></progress>
+          </div>
+          <div class="offline-actions">
+            <button id="offline-piper-download" class="btn btn-small btn-primary" type="button" hidden>Baixar voz neural (~93 MB)</button>
+            <button id="offline-piper-remove" class="btn btn-small btn-ghost-danger" type="button" hidden>Remover</button>
+          </div>
+        </div>
+        <p id="offline-usage" class="hint"></p>
+        <button id="offline-persist" class="btn btn-small" type="button" hidden>Proteger dados contra limpeza</button>
+      </section>
+
+      <section class="settings-section shortcuts" aria-labelledby="set-keys-title">
+        <h3 id="set-keys-title">Atalhos de teclado</h3>
+        <dl>
+          <div><dt><kbd>Espaço</kbd></dt><dd>Capturar (aba Câmera)</dd></div>
+          <div><dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>Ouvir o texto</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Parar a fala</dd></div>
+          <div><dt><kbd>Ctrl</kbd>+<kbd>V</kbd></dt><dd>Ler imagem colada</dd></div>
+        </dl>
+      </section>
+
+      <p class="hint about">LTTS 3.0 · tudo é processado neste aparelho: nenhuma imagem, texto ou áudio sai dele.</p>
+    </div>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript><p class="banner" data-kind="error">O LTTS precisa de JavaScript ativado.</p></noscript>
+</body>
+</html>

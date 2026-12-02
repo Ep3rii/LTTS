@@ -1,0 +1,32 @@
+{
+  "name": "ltts",
+  "version": "3.0.0",
+  "private": true,
+  "description": "LTTS — leitura de texto (OCR) e fala, 100% no navegador do aparelho. PWA hospedado no GitHub Pages.",
+  "type": "module",
+  "license": "SEE LICENSE IN README.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ep3rii/LTTS.git"
+  },
+  "homepage": "https://ep3rii.github.io/LTTS/",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "vendor": "node scripts/vendor.mjs",
+    "icons": "node scripts/icons.mjs",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "@diffusionstudio/piper-wasm": "1.0.0",
+    "@mintplex-labs/piper-tts-web": "1.0.5",
+    "@playwright/test": "1.65.2",
+    "@techstark/opencv-js": "5.0.0-release.1",
+    "onnxruntime-web": "1.31.1",
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
+    "vitest": "5.1.2"
+  }
+}

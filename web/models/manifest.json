@@ -1,0 +1,29 @@
+{
+  "files": [
+    {
+      "path": "models/tesseract/por.traineddata.gz",
+      "bytes": 6941831,
+      "sha256": "0374fa10bb66721604ad0cc0e1afe046d68d8b4c90c08603e169be10b5f433cb"
+    },
+    {
+      "path": "models/tesseract/eng.traineddata.gz",
+      "bytes": 12795762,
+      "sha256": "32adc9142df650c15f4795ad6f35fe94693358f880fbf26b78f1b7f512f75a01"
+    },
+    {
+      "path": "models/piper/pt_BR-faber-medium.onnx",
+      "bytes": 63201294,
+      "sha256": "858555e3a064209c57088fe6bd70c4c3dc54d03eaa00c45d5ecaf43a33f95aa7"
+    },
+    {
+      "path": "models/piper/pt_BR-faber-medium.onnx.json",
+      "bytes": 4855,
+      "sha256": "7e694de195ae3fc36dd732c445eb04fb49b649854893cb5506b978f0d50a1d6f"
+    },
+    {
+      "path": "models/dict/pt_br_50k.txt",
+      "bytes": 650066,
+      "sha256": "a61d6f2ede97c5daad5fb3907b72a228f0aff12668be6d24da590d20804fa611"
+    }
+  ]
+}

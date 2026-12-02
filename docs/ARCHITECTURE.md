@@ -1,342 +1,348 @@
-# LTTS 2.0 — Arquitetura e contratos
+# LTTS 3.0 — PWA: arquitetura e contratos
 
-LTTS lê texto de imagens/câmera/PDF (OCR) e fala em voz alta (TTS), **100% local**.
-Nenhum código de runtime acessa a rede. Só `scripts/setup_models.py` (chamado pelo
-`install.bat`) baixa modelos, uma única vez, para `models/`.
+LTTS lê texto (OCR) de **câmera, imagens e PDFs** e o **fala em voz alta**. Tudo roda
+**dentro do navegador do aparelho** (celular ou PC): nenhum dado sai do aparelho e não existe
+servidor de aplicação. O GitHub Pages só entrega arquivos estáticos; depois do 1º acesso o
+service worker guarda tudo e o app funciona **offline**. Instalável (PWA).
 
-Stack: Python 3.12 (exatamente: numpy 2.5/scipy 1.18 exigem >= 3.12) · FastAPI + Uvicorn (127.0.0.1) · EasyOCR (CPU, PyTorch CPU) ·
-Piper TTS (`piper-tts` 1.8, ONNX) · pypdfium2 · OpenCV headless · Pillow · NumPy.
-Frontend: HTML/CSS/JS puro em `ltts/static/` (sem CDN, sem build, sem frameworks).
-Modo celular (`--lan`): `cryptography` (certificado autoassinado) e `segno` (QR code). A
-especificação completa desse modo está em [`docs/MOBILE.md`](MOBILE.md); o resumo está em
-[Modo celular](#modo-celular-lan) abaixo.
+A versão anterior (Python/FastAPI/EasyOCR) está preservada na tag `v2.0.0-python`.
+
+## Decisões (do usuário)
+
+- Substituir o backend Python por PWA; manter a qualidade do OCR com Tesseract.js +
+  **tessdata_best (por+eng)**, **multi-passe com votação**, **correção por dicionário pt-BR**,
+  **detecção/recorte de página** (perspectiva, sombra/reflexo, deskew).
+- Voz: **vozes do sistema (Web Speech API)** por padrão + **Piper pt-BR (Faber)** opcional, 100% offline.
+- Modelos **commitados no repositório** (`web/models/`), servidos pelo próprio Pages.
+- Recursos: leitura contínua da câmera (lanterna, tela ligada), PDF, imagens em lote,
+  **histórico local** (IndexedDB).
+- PWA: offline + instalável, **compartilhar para o LTTS** (Web Share Target, Android),
+  **aviso de nova versão**, **atalhos do ícone**.
+
+## Regras gerais
+
+- **Sem build**: HTML + CSS + JavaScript ES2022 em módulos nativos (`<script type="module">`),
+  rodando direto do `web/`. Sem frameworks. Bibliotecas de terceiros só de `web/vendor/`.
+- **Nenhuma requisição a outro domínio** em runtime (sem CDN, fontes web, analytics).
+  Todas as URLs são **relativas** (o site vive em `https://ep3rii.github.io/LTTS/`; em dev,
+  `http://127.0.0.1:8080/LTTS/` via `npm run serve`). Use `new URL("./x", import.meta.url)`
+  ou `new URL("./x", document.baseURI)`.
+- Sem cross-origin isolation (o Pages não permite COOP/COEP): **ONNX Runtime com
+  `numThreads = 1`**; nada depende de `SharedArrayBuffer`.
+- Trabalho pesado em **Web Workers** (OCR, pré-processamento OpenCV, Piper, pdf.js) para a
+  interface não travar no celular.
+- Textos da interface em **português do Brasil**; acessível (labels, `aria-live`, foco visível,
+  alvos de toque ≥ 48px); tema claro/escuro (`prefers-color-scheme`).
+- Módulos puros (sem DOM) ficam em `web/js/core/` e têm testes unitários (Vitest, ambiente
+  node). Código com DOM fica em `web/js/ui/`.
+- Compatibilidade mínima: Chrome/Edge 110+, Android Chrome 110+, Safari/iOS 16.4+,
+  Firefox 115+ (Share Target e lanterna só onde o navegador suporta — esconder se não houver).
 
 ## Estrutura
 
 ```
-ltts/
-  __init__.py        # __version__
-  __main__.py        # `python -m ltts [--no-browser] [--port N] [--lan] [--lan-port N]` -> uvicorn
-  config.py          # caminhos, limites, catálogo VOICES, OCR_LANGUAGES, CERT_DIR, LAN_PORT
-  errors.py          # exceções                                           (PRONTO)
-  preprocess.py      # decodificação/normalização de imagem + pré-processamento
-  ocr.py             # EasyOCR, ordenação de linhas, classificação do texto
-  tts.py             # Piper: listagem de vozes, síntese WAV
-  pdf.py             # leitura de PDF: texto embutido ou OCR da página
-  api.py             # app FastAPI (+ filtro local/remoto e pareamento do modo celular)
-  net.py             # modo celular: IPs locais e certificado autoassinado
-  pairing.py         # modo celular: token/PIN, sessões, limite de tentativas
-  host_audio.py      # modo celular: tocar WAV nos alto-falantes do PC (winsound)
-  static/index.html, static/app.js, static/styles.css
-  static/pair.html, static/pair.js   # página de pareamento (PIN)
-scripts/setup_models.py
-tests/ (pytest)
-certs/               # gerado no modo celular (cert.pem, key.pem, ltts-local.crt); fora do Git
-install.bat, start.bat, start-lan.bat, requirements.txt, requirements-dev.txt, pyproject.toml
+web/                       # raiz publicada no GitHub Pages
+  index.html
+  manifest.webmanifest
+  sw.js                    # service worker (na raiz para ter escopo ./)
+  icons/                   # icon.svg, icon-192.png, icon-512.png, maskable-512.png, apple-touch-icon.png
+  css/app.css
+  js/
+    main.js                # bootstrap: registra SW, aviso de atualização, abas, share target
+    core/                  # SEM DOM — testável em node
+      text.js              # classifyText, similarity, splitSentences, normalizeWhitespace
+      vote.js              # votação multi-passe (linhas/palavras)
+      dictionary.js        # corretor pt-BR (SymSpell) para palavras de baixa confiança
+      prefs.js             # schema/defaults/validação das preferências (sem localStorage direto)
+    ocr/
+      engine.js            # cliente: cria/gerencia o worker do Tesseract
+      preprocess.js        # cliente do worker OpenCV
+      preprocess.worker.js # OpenCV.js: página, perspectiva, iluminação, deskew, variantes
+      pipeline.js          # orquestra: preprocess -> N passes -> votação -> dicionário
+    tts/
+      speech.js            # Web Speech API (vozes do sistema)
+      piper.js             # cliente do worker Piper (streaming de PCM, AudioContext, WAV)
+      piper.worker.js      # piper_phonemize (WASM) + onnxruntime-web
+      index.js             # fachada: speak/stop/queue/exportWav, escolha do motor
+    io/
+      image.js             # carregar arquivo/blob -> ImageBitmap/canvas com EXIF, reduzir
+      pdf.js               # pdf.js: páginas -> texto embutido ou imagem para OCR
+      history.js           # IndexedDB
+      offline.js           # status/baixar/remover dados offline (Cache Storage), storage.persist()
+      share.js             # lê arquivos recebidos pelo Share Target (Cache 'ltts-share')
+    ui/
+      app.js, camera.js, images.js, pdf-tab.js, history-tab.js, result.js,
+      settings.js, toast.js, dom.js
+  vendor/                  # bibliotecas (geradas por `npm run vendor`, commitadas)
+    tesseract/{tesseract.esm.min.js, worker.min.js, core/tesseract-core-{simd-,}lstm.wasm.js}
+    pdfjs/{pdf.min.mjs, pdf.worker.min.mjs, cmaps/, standard_fonts/}
+    ort/{ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm}
+    opencv/opencv.js
+    piper/{piper_phonemize.mjs, piper_phonemize.wasm, piper_phonemize.data}
+  models/                  # modelos (commitados)
+    tesseract/{por,eng}.traineddata.gz   # tessdata_best (LSTM float)
+    piper/pt_BR-faber-medium.onnx(.json)
+    dict/pt_br_50k.txt                   # "palavra frequência" por linha (FrequencyWords, CC-BY-SA 4.0)
+    manifest.json                        # {files:[{path,bytes,sha256}]}
+scripts/  vendor.mjs, serve.mjs, icons.mjs, check.mjs
+tests/    unit/*.test.js (Vitest)   e2e/*.spec.js (Playwright)
+.github/workflows/pages.yml
 ```
 
-## Regras gerais
+## Fatos verificados (não re-investigar)
 
-- Python 3.12, type hints, docstrings curtas em português, código limpo pelo `ruff`
-  (config em `pyproject.toml`: line-length 100, regras E,F,W,I,UP,B,SIM).
-- Mensagens para o usuário em **português do Brasil**.
-- Imports pesados (`easyocr`, `torch`, `piper`) são **preguiçosos** (dentro das
-  funções/métodos que carregam o modelo), para `import ltts.api` ser rápido e os testes
-  rodarem sem modelos.
-- Testes que exigem modelos reais usam `@pytest.mark.models` e são pulados
-  automaticamente quando os modelos não existem (fixture em `tests/conftest.py`).
-- Erros: usar as exceções de `ltts/errors.py`.
+- `tesseract.esm.min.js` exporta **default** → `const { createWorker } = (await import(...)).default`.
+- **Não usar o núcleo `relaxedsimd`** (falta `DotProductSSE` para os modelos float do
+  tessdata_best). Passar `corePath` apontando para o **arquivo** `tesseract-core-simd-lstm.wasm.js`
+  e, se o navegador não suportar WASM SIMD (`WebAssembly.validate` de um módulo SIMD mínimo),
+  `tesseract-core-lstm.wasm.js`.
+- Config que funcionou (Edge, 2026-12): `createWorker(["por","eng"], 1 /* OEM LSTM */, { workerPath,
+  corePath, langPath: "<base>/models/tesseract/", gzip: true, cacheMethod: "none",
+  workerBlobURL: false })`. Leu "Olá mundo, leitura de ação" com conf 95 em ~0,7 s.
+  `cacheMethod: "none"` porque o cache é do service worker (não duplicar no IndexedDB).
+- Piper no navegador funcionou: `createPiperPhonemize({print, printErr, locateFile})` de
+  `vendor/piper/piper_phonemize.mjs`, depois
+  `module.callMain(["-l", cfg.espeak.voice /* "pt-br" */, "--input", JSON.stringify([{text}]),
+  "--espeak_data", "/espeak-ng-data"])`; o `print` recebe JSON com `phoneme_ids`.
+  ONNX: `ort.env.wasm.wasmPaths = <base>/vendor/ort/`, `numThreads = 1`,
+  feeds `input` int64 [1,N], `input_lengths` int64 [1], `scales` float32 [noise_scale,
+  length_scale, noise_w] (de `cfg.inference`; `length_scale /= speed`); sem `sid` (1 locutor).
+  Saída `output` Float32 PCM, `cfg.audio.sample_rate` = 22050. Carga ~2,2 s, 1,65 s de áudio em ~0,33 s (PC).
+  Atenção: `createPiperPhonemize` é uma fábrica Emscripten — criar **um módulo por chamada**
+  é o que o pacote original faz (callMain encerra o programa); reutilizar exige cuidado.
+- O pacote npm `phonemizer` NÃO serve (só tem dados de inglês).
 
-## `ltts/preprocess.py`
+## Contratos dos módulos
 
-```python
-@dataclass
-class PreprocessOptions:
-    mode: Literal["auto", "manual", "none"] = "auto"
-    alpha: float = 1.2           # contraste (manual), 0.5–3.0
-    beta: int = 0                # brilho (manual), -100–100
-    threshold: int | None = None # manual: None = Otsu; 0–255 = limiar fixo
-    binarize: bool = False       # manual: aplicar limiarização
-    deskew: bool = True          # auto e manual: endireitar texto inclinado
-    max_side: int = 12000        # redimensiona se o maior lado passar disso
-    max_pixels: int = 16_000_000 # redimensiona se a área (L x A) passar disso
-    # Limitar pela área (não só pelo maior lado) preserva imagens altas (prints, recibos).
-
-def decode_image(data: bytes) -> np.ndarray
-    # Pillow + ImageOps.exif_transpose; aceita JPG/PNG/WEBP/BMP/TIFF/GIF(1º quadro).
-    # Retorna BGR uint8 com 3 canais. Levanta InvalidImageError.
-    # Recusa (InvalidImageError, pt-BR) imagens acima de MAX_DECODE_PIXELS (60 MP) ANTES de
-    # decodificar; JPEG grande usa draft() e imagens acima de MAX_WORK_PIXELS (16 MP) são
-    # reduzidas já na decodificação (proteção contra bomba de pixels).
-def ensure_bgr(img: np.ndarray) -> np.ndarray
-    # gray(2D)/1 canal -> BGR; RGBA/BGRA -> compõe sobre fundo branco -> BGR; BGR passa.
-def preprocess(img_bgr: np.ndarray, opts: PreprocessOptions | None = None) -> np.ndarray
-    # Redimensiona para caber em max_side/max_pixels. "none": só redimensiona. "auto": cinza + CLAHE + denoise leve + deskew (sem binarizar,
-    # EasyOCR prefere tons de cinza). "manual": cinza, convertScaleAbs(alpha,beta),
-    # binarização opcional (Otsu ou limiar fixo), deskew opcional.
-    # Retorno: uint8, 2D (cinza) ou BGR. Nunca altera a entrada.
-def encode_png(img: np.ndarray) -> bytes
-def options_from_form(mode, alpha, beta, threshold, binarize, deskew) -> PreprocessOptions
-    # valida/limita faixas; aceita strings vazias como None. Usado pela API.
+### `js/core/text.js`
+```js
+export const TEXT_TYPES = { empty: "Nenhum texto", word: "Palavra única", sentence: "Frase", paragraph: "Parágrafo" };
+export function classifyText(text): "empty"|"word"|"sentence"|"paragraph"
+  // 0 palavras -> empty; 1 -> word; 2–10 e ≤1 linha não vazia -> sentence; senão paragraph
+export function normalizeWhitespace(text): string // \r\n->\n, tira espaços finais, colapsa 3+ linhas vazias em 1 vazia
+export function similarity(a, b): number          // 0..1, Dice de bigramas sobre texto normalizado (minúsculas, sem acento, sem pontuação)
+export function splitSentences(text, maxChars = 300): string[] // por frase/linha, sem cortar palavras, sem vazios
 ```
 
-## `ltts/ocr.py`
-
-```python
-TEXT_TYPE_LABELS = {"empty": "Nenhum texto", "word": "Palavra única",
-                    "sentence": "Frase", "paragraph": "Parágrafo"}
-
-@dataclass
-class OcrLine:
-    text: str
-    confidence: float             # 0–1
-    box: list[list[float]]        # 4 pontos [x, y]
-
-@dataclass
-class OcrResult:
-    text: str                     # linhas em ordem de leitura, unidas com "\n"
-    lines: list[OcrLine]
-    text_type: str                # chave de TEXT_TYPE_LABELS
-    elapsed_ms: float
-    def to_dict(self) -> dict     # {"text","lines":[{"text","confidence","box"}],
-                                  #  "text_type","text_type_label","elapsed_ms"}
-
-def classify_text(text: str) -> str      # 0 palavras->"empty", 1->"word",
-                                          # 2–10 e no máx. 1 linha não vazia->"sentence",
-                                          # senão "paragraph"
-def normalize_languages(langs: Iterable[str] | str | None) -> tuple[str, ...]
-    # aceita "pt,en"; filtra por config.OCR_LANGUAGES; ordena; vazio -> DEFAULT_OCR_LANGUAGES
-def models_available() -> bool
-    # True se EASYOCR_DIR contém craft_mlt_25k.pth e latin_g2.pth
-def group_lines(detections: list[tuple[box, text, conf]], min_confidence: float) -> list[OcrLine]
-    # filtra por confiança, agrupa palavras na mesma linha (sobreposição vertical),
-    # ordena linhas de cima p/ baixo e palavras da esquerda p/ direita.
-
-class OcrEngine:
-    def __init__(self, languages: Iterable[str] | None = None, model_dir: Path | None = None)
-    # model_dir=None -> config.EASYOCR_DIR lido na hora (permite override nos testes)
-    def read(self, img: np.ndarray, min_confidence: float = 0.25) -> OcrResult
-    # carrega easyocr.Reader(langs, gpu=False, recog_network="latin_g2",
-    #   model_storage_directory=str(model_dir),
-    #   user_network_directory=str(model_dir/"user_network"),
-    #   download_enabled=False, verbose=False) na 1ª chamada; ModelsMissingError se faltar.
-    # Thread-safe (threading.Lock em volta de readtext).
-    # recog_network fixo em latin_g2: com langs == ["en"] o EasyOCR escolheria english_g2,
-    # que não é baixado.
-
-def get_engine(languages: Iterable[str] | None = None) -> OcrEngine
-    # cache LRU por tupla normalizada de idiomas, no máximo MAX_CACHED_ENGINES (2) engines
-    # (cada Reader ocupa ~110 MB).
+### `js/core/vote.js`
+Entrada: resultados de N passes **sobre imagens de mesma geometria** (variantes do mesmo
+recorte). Cada passe: `{ lines: [{ text, confidence (0–100), bbox:{x0,y0,x1,y1},
+words:[{ text, confidence, bbox }] }] }`.
+```js
+export function voteLines(passes, { minLineConfidence = 30 } = {}): { lines, confidence }
+  // agrupa linhas de passes diferentes por sobreposição vertical (IoU em y ≥ 0.5 e sobreposição
+  // horizontal > 0); para cada grupo, alinha palavras por sobreposição em x e escolhe, palavra a
+  // palavra, a de maior confiança (empate: a do passe de referência, índice 0); linhas presentes
+  // só num passe entram se a confiança ≥ minLineConfidence. Ordena por y, depois x.
+  // confidence = média ponderada pelo nº de caracteres.
+export function linesToText(lines): string
 ```
 
-## `ltts/tts.py`
+### `js/core/dictionary.js`
+```js
+export function parseFrequencyList(text): Map<string, number>   // "palavra 1234" por linha, minúsculas
+export class Corrector {
+  constructor(freqMap, { maxEditDistance = 2, prefixLength = 7 } = {})
+  lookup(word): { term, distance, count } | null   // SymSpell (deletes) + Damerau-Levenshtein,
+     // com custo reduzido para confusões típicas de OCR (rn↔m, cl↔d, li↔h, vv↔w, 0↔o, 1↔l/i, 5↔s, 8↔b, ç↔c, acentos)
+  correctWord(word, confidence, { threshold = 75 } = {}): string
+     // só corrige se: confiança < threshold, só letras (com acentos), len ≥ 3, palavra (minúscula, sem acento)
+     // não está no dicionário; prefere candidato de menor distância e maior frequência;
+     // restaura acentos (ex.: "acao" -> "ação"); preserva caixa (Título, MAIÚSCULA) e pontuação ao redor.
+  correctLines(lines, opts): lines   // aplica em words[] e recompõe line.text; marca word.corrected = true
+}
+```
+Deve construir o índice de 50k palavras em < 1,5 s e < 150 MB no desktop (medir; se não
+couber, usar `maxEditDistance = 1` para palavras < 6 letras). Construção feita no worker de OCR
+ou sob demanda, uma vez.
 
-```python
-@dataclass
-class VoiceInfo:
-    id: str; lang: str; locale: str; name: str; quality: str; available: bool
-    def to_dict(self) -> dict
+### `js/core/prefs.js`
+```js
+export const DEFAULT_PREFS = {
+  ocrLanguages: "por+eng",        // "por" | "eng" | "por+eng"
+  quality: "balanced",            // "fast" (1 passe) | "balanced" (até 2) | "max" (3 passes)
+  pageDetection: true, dictionary: true,
+  ttsEngine: "system",            // "system" | "piper"
+  systemVoice: "",                // voiceURI; "" = melhor voz pt-BR disponível
+  speed: 1.0,                     // 0.5–2.0
+  autoSpeak: false, saveHistory: true,
+  theme: "auto",
+};
+export function validatePrefs(obj): typeof DEFAULT_PREFS   // ignora chaves desconhecidas, limita faixas
+```
+(O UI persiste em `localStorage` com try/catch, chave `ltts.prefs.v1`.)
 
-def list_voices() -> list[VoiceInfo]          # catálogo de config.VOICES + available (arquivos existem)
-def available_voice_ids() -> list[str]
-def split_text(text: str, max_chars: int = 400) -> list[str]
-    # divide por frases/linhas sem cortar palavras; ignora pedaços vazios.
+### `js/ocr/preprocess.js` (cliente) + `preprocess.worker.js` (OpenCV.js)
+O worker carrega `vendor/opencv/opencv.js` com `importScripts` (worker clássico) e espera o
+runtime (`cv.onRuntimeInitialized` ou `cv` como Promise, conforme a build — verificar).
+```js
+export async function preprocess(imageBitmapOrImageData, {
+  pageDetection = true, variants = 3, maxSide = 3000, signal } = {})
+ -> { base: ImageBitmap|ImageData, variants: [{ name, image }], info: { pageFound, angle, scale, inverted, ms } }
+```
+Passos: redimensiona para ≤ maxSide → **detecção de página** (Canny + contornos, maior
+quadrilátero convexo com ≥ 20% da área e ângulos plausíveis → `warpPerspective` para retângulo
+com proporção estimada) → cinza → **correção de iluminação** (fundo estimado por
+`morphologyEx(CLOSE)`/blur grande, divisão normalizada: remove sombra e gradiente de reflexo) →
+**deskew** (minAreaRect/Hough do texto, corrige só 0,5°–30°) → **upscale** se a altura mediana dos
+componentes de texto for < 20 px (alvo ~30 px, limite 4000 px) → CLAHE leve.
+Variantes (mesma geometria): `gray` (normalizada), `adaptive` (binarização adaptativa Gaussian
+ou Sauvola, janela proporcional à altura do texto), `otsu-or-inverted` (se fundo escuro/texto claro
+→ inverte e binariza Otsu; senão Otsu). `variants` limita quantas gerar (1 = só `gray`).
+Falha do OpenCV (memória etc.) → devolve a imagem original como única variante (nunca quebra o OCR).
 
-class TtsEngine:
-    def synthesize(self, text: str, voice_id: str = DEFAULT_VOICE_ID, speed: float = 1.0) -> bytes
-    # Retorna um arquivo WAV completo (bytes, PCM 16-bit mono, sample rate da voz).
-    # speed limitado a 0.5–2.0; length_scale = 1/speed (SynthesisConfig do piper 1.8).
-    # Texto vazio -> ValueError. id fora do catálogo -> VoiceNotFoundError.
-    # Arquivos ausentes -> ModelsMissingError. PiperVoice carregada sob demanda e cacheada; lock.
-    # Texto longo: split_text e concatena o áudio PCM num único WAV.
+### `js/ocr/engine.js`
+```js
+export async function getOcrEngine({ languages = "por+eng", onProgress } = {}) -> OcrEngine (singleton por idiomas)
+class OcrEngine {
+  async recognize(image, { signal } = {}) -> { text, confidence, lines:[{text, confidence, bbox, words:[...]}], ms }
+     // tesseract.js v7: worker.recognize(image, {}, { blocks: true }) e achata blocks->paragraphs->lines->words
+  async terminate()
+}
+export function supportsSimd(): boolean
+```
+Progresso do carregamento (download do modelo) via `logger` do tesseract.js → `onProgress({ stage, progress })`.
 
-def get_tts() -> TtsEngine                    # singleton
+### `js/ocr/pipeline.js`
+```js
+export async function readImage(source /* Blob|File|ImageBitmap|HTMLCanvasElement|ImageData */, {
+  prefs, signal, onProgress, fastPath = false /* câmera contínua: 1 passe, sem página */ })
+ -> { text, textType, confidence, lines, passes: n, corrected: n, preview: Blob(PNG da variante gray), info, ms }
+```
+`quality`: fast → 1 passe (`gray`); balanced → passe `gray`, e só roda o 2º (`adaptive`) se
+confiança < 85; max → 3 variantes. Votação com `voteLines`; depois dicionário (se `prefs.dictionary`
+e o idioma incluir `por`). `signal` cancela entre passes.
+
+### `js/tts/index.js`
+```js
+export async function listVoices() -> [{ id, name, lang, engine: "system"|"piper", offline: bool, installed: bool }]
+export async function speak(text, { engine, voiceId, speed, onStart, onEnd, onError, signal })
+export function stop()
+export function isSpeaking(): boolean
+export async function synthesizeWav(text, { speed }) -> Blob   // só Piper (Web Speech não exporta áudio)
+export async function piperStatus() -> { installed: bool, bytes, downloading: bool }
+```
+- **system**: `speechSynthesis` com a voz escolhida (ou a melhor `pt-BR`, preferindo
+  `localService === true`), `rate = speed`; contornar bugs conhecidos (Chrome para falas longas
+  após ~15 s → falar por frases com `splitSentences`; `voiceschanged` assíncrono; iOS exige gesto).
+- **piper**: worker sintetiza por frase e envia PCM Float32 por mensagem à medida que fica pronto;
+  o cliente toca em sequência com `AudioContext` (sem esperar o texto todo) e acumula para WAV.
+  Exige o modelo em cache (`offline.js`); se não estiver, `speak` lança erro com mensagem pt-BR
+  orientando a baixar a voz em Configurações.
+
+### `js/io/image.js`
+```js
+export async function loadImage(blob) -> ImageBitmap   // createImageBitmap(blob, { imageOrientation: "from-image" }) com fallback via <img>
+export async function downscale(bitmap, maxSide = 3000) -> ImageBitmap
+export async function toBlob(bitmapOrCanvas, type = "image/jpeg", quality = 0.9) -> Blob
+export function isPdf(file) -> boolean                  // tipo ou assinatura %PDF-
 ```
 
-## `ltts/pdf.py`
-
-```python
-@dataclass
-class PdfPage:
-    index: int                                 # 0-based
-    text: str
-    source: Literal["embedded", "ocr"]
-    def to_dict(self) -> dict                  # {"index","number"(1-based),"text","source"}
-
-def count_pages(data: bytes) -> int            # InvalidPdfError
-def iter_pages(data: bytes, *, ocr: OcrEngine | None = None,
-               preprocess_options: PreprocessOptions | None = None,
-               dpi: int = 200, force_ocr: bool = False,
-               max_pages: int = MAX_PDF_PAGES) -> Iterator[PdfPage]
-    # pypdfium2. Usa o texto embutido se tiver >= 20 caracteres úteis e force_ocr=False;
-    # senão renderiza a página (dpi) -> BGR -> preprocess -> ocr.read.
-    # ocr=None e precisar de OCR -> usa ocr.get_engine().
-    # O PDFium não é thread-safe: TODA chamada ao pypdfium2 é feita sob _PDFIUM_LOCK
-    # (RLock do módulo); preprocess e ocr.read rodam fora do lock. A escala de
-    # renderização é limitada (MAX_RENDER_PIXELS = 16 MP, MAX_RENDER_SIDE = 8000 px) para
-    # uma MediaBox enorme não alocar GBs. Quem consome o gerador pela metade deve fechá-lo
-    # (contextlib.closing), para o documento ser fechado sob o lock.
+### `js/io/pdf.js`
+```js
+export async function openPdf(blob) -> { pages: n, iterate({ signal, forceOcr, scale }) : AsyncIterable<{ index, number, text?, image? }> , close() }
+  // pdf.js legacy em worker (GlobalWorkerOptions.workerSrc = vendor/pdfjs/pdf.worker.min.mjs; cMapUrl,
+  // standardFontDataUrl locais). Texto embutido se ≥ 20 caracteres úteis e !forceOcr; senão
+  // renderiza (escala 2, limite 16 MP) e devolve `image` (ImageBitmap) para o pipeline de OCR.
+  // PDF com senha/corrompido -> Error com mensagem pt-BR.
 ```
 
-## `ltts/api.py` (FastAPI)
-
-`app = create_app()`. Serve `ltts/static` em `/static` e `GET /` -> `index.html`.
-Rotas síncronas (`def`) para o trabalho de CPU rodar no threadpool. Streams com
-`StreamingResponse` sobre geradores síncronos.
-
-Mapeamento de erros (JSON `{"detail": "<mensagem pt-BR>"}`):
-`ModelsMissingError`→503 · `InvalidImageError`/`InvalidPdfError`/`ValueError`→400 ·
-`VoiceNotFoundError`→404 · upload acima do limite→413 · corpo da requisição acima do
-limite da rota→413 (antes de gravar o upload no disco: Content-Length e contagem dos bytes
-recebidos; lote até 512 MB no total) · Host fora de 127.0.0.1/localhost/[::1]→400 (exceto
-com `--allow-remote`; no modo LAN, ver [Modo celular](#modo-celular-lan)) · POST com `Origin` de outro site→403 · texto acima de `MAX_TTS_CHARS` em
-`/api/tts` e lote com mais de `MAX_BATCH_FILES` arquivos→413 · validação do FastAPI→422 (com
-`detail` em texto pt-BR). Todas as respostas sob `/api` levam `Cache-Control: no-store`.
-`/docs` e `/redoc` ficam desativados (a UI do FastAPI carrega de CDN). Faixas aceitas:
-`dpi` 72–400, `min_confidence` 0–1 (valores não finitos, como `inf`/`nan`, dão 400).
-Decodificação/OCR de imagem limitados a 2 em paralelo (semáforo).
-
-| Método/rota | Entrada | Saída |
-|---|---|---|
-| `GET /api/health` | — | `{"status":"ok","version","ocr_models":bool,"voices_available":[ids]}` |
-| `GET /api/config` | — | `{"ocr_languages":[{"code","name"}],"default_ocr_languages":[...],"voices":[VoiceInfo.to_dict()],"default_voice":id,"limits":{"max_image_mb","max_pdf_mb","max_batch_files","max_batch_mb","max_tts_chars"}}` |
-| `POST /api/ocr` | multipart: `file` (imagem); form: `languages` ("pt,en"), `mode`, `alpha`, `beta`, `threshold`, `binarize`, `deskew`, `min_confidence` (0.25), `preview` (bool, default false) | `OcrResult.to_dict()` + `"preview": "data:image/png;base64,..."` quando `preview=true` |
-| `POST /api/preview` | multipart `file` + mesmos campos de pré-processamento | `image/png` (imagem pré-processada, rápido, sem OCR) |
-| `POST /api/tts` | JSON `{"text", "voice": id?, "speed": 1.0?}` | `audio/wav` |
-| `POST /api/pdf` | multipart `file` (PDF); form: `languages`, campos de pré-proc., `force_ocr` (bool), `dpi` (200) | NDJSON (`application/x-ndjson`), ver abaixo |
-| `POST /api/batch` | multipart `files` (várias imagens e/ou PDFs); mesmos campos | NDJSON, ver abaixo |
-
-NDJSON de `/api/pdf` (uma linha JSON por evento):
+### `js/io/history.js` (IndexedDB `ltts`, store `readings`)
+```js
+export async function addReading({ source: "camera"|"image"|"pdf"|"batch"|"share", title, text, confidence, thumbnail? /* Blob ≤ 30 KB */ }) -> id
+export async function listReadings({ query = "", limit = 50, offset = 0 } = {}) -> [{ id, createdAt, source, title, text, confidence, thumbnailUrl? }]
+export async function getReading(id); export async function deleteReading(id); export async function clearHistory()
+export async function exportHistory() -> Blob (JSON)
+// limite 500 leituras (apaga as mais antigas). Busca por texto sem acento/caixa.
 ```
-{"type":"meta","pages":N}
-{"type":"page","index":0,"number":1,"text":"...","source":"embedded"|"ocr"}
-...
-{"type":"done","text":"<todas as páginas unidas por \n\n>"}
-{"type":"error","message":"..."}   # erro no meio do stream (depois do meta)
+
+### `js/io/offline.js`
+```js
+export const OCR_ASSETS, PIPER_ASSETS   // listas de URLs relativas (vendor + models)
+export async function status() -> { ocr: { cached, bytes }, piper: { cached, bytes }, usage, quota, persisted }
+export async function download(group: "ocr"|"piper", { onProgress, signal })   // fetch + cache.put no cache 'ltts-models-v1'
+export async function remove(group)
+export async function requestPersist() -> boolean
 ```
-NDJSON de `/api/batch`:
+Os modelos ficam no cache **`ltts-models-v1`** (não muda a cada deploy — não baixa ~130 MB de novo).
+
+### `js/io/share.js`
+```js
+export async function takeSharedFiles() -> File[]  // lê e apaga do cache 'ltts-share' o que o SW guardou
 ```
-{"type":"meta","files":N}
-{"type":"item","file":"nome.jpg","page":null,"text":"...","text_type":"...","source":"ocr"}
-{"type":"item","file":"doc.pdf","page":1,"text":"...","text_type":"...","source":"embedded"}
-{"type":"error","file":"x.bin","message":"..."}   # por arquivo (inválido, vazio ou acima
-                                                   # do limite de tamanho); o lote continua
-{"type":"done"}
-```
-Validações feitas ANTES de abrir o stream (status HTTP correto): PDF inválido, limite de
-tamanho, número de arquivos, modelos ausentes quando forem necessários.
 
-## `ltts/__main__.py`
+## PWA
 
-`python -m ltts [--host 127.0.0.1] [--port 8000] [--no-browser] [--reload] [--allow-remote]
-[--lan] [--lan-port 8443]` (`--lan`: ver [Modo celular](#modo-celular-lan)).
-Recusa host fora de 127.0.0.1/localhost/::1 sem `--allow-remote` (código 2). Sobe o uvicorn com
-`ltts.api:app`; abre `http://127.0.0.1:PORT/` no navegador padrão (`webbrowser`) depois
-que o servidor estiver pronto, a não ser com `--no-browser`. Avisa no console se faltam
-modelos. O teste de prontidão (`/api/health`) usa um opener do urllib SEM proxy
-(`ProxyHandler({})`): o loopback nunca passa pelo proxy do sistema. Exporta
-`LTTS_ALLOW_REMOTE` para o filtro de Host da API.
+- `manifest.webmanifest`: `name` "LTTS — Leitor de Texto", `short_name` "LTTS",
+  `start_url` "./?source=pwa", `scope` "./", `id` "./", `display` "standalone",
+  `theme_color`/`background_color`, ícones (192, 512, maskable 512), `lang` "pt-BR",
+  `shortcuts`: Câmera `./?tab=camera`, Imagens `./?tab=images`, PDF `./?tab=pdf`,
+  Histórico `./?tab=history`;
+  `share_target`: `{ action: "./share-target", method: "POST", enctype: "multipart/form-data",
+  params: { title, text, files: [{ name: "files", accept: ["image/*", "application/pdf"] }] } }`.
+- `sw.js` (clássico, na raiz de `web/`):
+  - `const VERSION = "__BUILD__"` (o workflow troca pelo SHA do commit; em dev fica `__BUILD__`).
+  - Cache `ltts-shell-<VERSION>`: precache do shell (HTML, CSS, JS, manifest, ícones,
+    vendor pequenos) no `install`. **Não** chamar `skipWaiting()` automaticamente — esperar
+    a mensagem `{type:"SKIP_WAITING"}` (aviso de nova versão).
+  - Cache `ltts-models-v1`: vendor grande + models; estratégia **cache-first**; o app pede
+    download explícito/automático via `offline.js` (OCR baixa automaticamente no 1º uso;
+    Piper só quando o usuário ativar a voz neural).
+  - Navegação: network-first com fallback ao `index.html` do cache (offline).
+  - Demais GET do mesmo escopo: stale-while-revalidate no cache do shell.
+  - `POST ./share-target`: lê `formData()`, guarda os arquivos no cache `ltts-share`
+    (chaves `./__share__/<n>-<nome>` com o tipo), responde `Response.redirect("./?tab=share", 303)`.
+  - `activate`: apaga caches `ltts-shell-*` antigos; `clients.claim()`.
+- `main.js`: registra `./sw.js` (`{ scope: "./" }`); se houver SW `waiting` → toast
+  "Nova versão disponível" [Atualizar] → `postMessage({type:"SKIP_WAITING"})` →
+  recarrega em `controllerchange`. Checa atualização a cada 30 min e ao voltar ao app.
 
-## Frontend (`ltts/static/`)
+## Interface
 
-Página única, em português, responsiva, modo claro/escuro (`prefers-color-scheme`),
-acessível (labels, aria-live na área de texto, foco visível, atalhos de teclado).
-Sem dependências externas. Abas:
+Abas: **Câmera · Imagens · PDF · Histórico** + **Configurações** (painel/diálogo).
+- **Câmera**: como na versão anterior (leitura contínua com detecção de estabilidade e
+  deduplicação por `similarity ≥ 0.85`, uma requisição de OCR por vez, fila de fala, lanterna
+  via `track.getCapabilities().torch`, Wake Lock durante a leitura contínua, trocar câmera,
+  `<video playsinline muted autoplay>`, recorte do que está visível com `object-fit: cover`),
+  botão **Tirar foto** (`<input type=file accept=image/* capture=environment>`) como fallback.
+  Contínua usa `fastPath`; "Capturar" usa a qualidade escolhida.
+- **Imagens**: arrastar/soltar, escolher várias, colar (Ctrl+V); 1 → resultado com preview
+  (original × processada); várias → lote com progresso por item, cancelar, texto combinado.
+- **PDF**: progresso N/M, forçar OCR, cancelar.
+- **Histórico**: lista com busca, miniatura, data, fonte; abrir, ouvir, copiar, apagar,
+  exportar JSON/TXT, limpar tudo (com confirmação).
+- **Resultado** (comum): textarea editável, tipo do texto, confiança, nº de passes e palavras
+  corrigidas, tempo; **Ouvir / Parar / Copiar / Compartilhar** (`navigator.share`, se houver) /
+  **Baixar .txt** / **Baixar .wav** (só Piper).
+- **Configurações**: idiomas do OCR, qualidade, detecção de página, correção por dicionário,
+  motor de voz, voz do sistema (lista filtrada por idioma, marca "offline"), velocidade,
+  falar automaticamente, salvar histórico, tema; **Dados offline**: status e tamanho do OCR e da
+  voz Piper, baixar/remover, uso de armazenamento, `navigator.storage.persist()`.
+- Primeira visita: banner curto "Preparando para uso offline… (OCR ~40 MB)" com progresso.
+- Layout mobile: câmera em tela cheia com botões flutuantes grandes, resultado em bottom sheet,
+  `100dvh`, `env(safe-area-inset-*)`. Instalação: botão "Instalar app" quando houver
+  `beforeinstallprompt`; no iOS, dica "Compartilhar → Adicionar à Tela de Início".
 
-1. **Câmera** — `getUserMedia` (localhost é contexto seguro). Botão "Capturar e ler" e
-   **leitura contínua**: compara quadros reduzidos (diferença média de pixels); quando a
-   cena fica estável por ~0,8s e mudou desde a última leitura, envia o quadro (JPEG) para
-   `/api/ocr`. Uma requisição por vez; ignora texto igual/muito parecido ao último lido
-   (similaridade normalizada); com "falar automaticamente" ativo, enfileira a fala.
-   Seletor de câmera (quando houver mais de uma).
-2. **Imagens** — arrastar e soltar / escolher uma ou várias imagens. Uma imagem ->
-   `/api/ocr` com preview; várias -> `/api/batch` com progresso por item.
-3. **PDF** — escolher um PDF -> `/api/pdf`, progresso página a página, opção "forçar OCR".
+## Testes
 
-Painel lateral de **Voz e idioma**: idiomas do OCR (checkboxes de `/api/config`), voz
-(select, indisponíveis desabilitadas com aviso), velocidade (0.5–2.0×), "falar
-automaticamente".
-Painel **Avançado** (recolhido): modo (auto/manual/nenhum), alpha, beta, binarizar,
-limiar (vazio = Otsu), endireitar; com preview ao vivo da imagem atual via `/api/preview`
-(debounce ~250 ms).
-Resultado: texto editável (textarea), tipo do texto, tempo, confiança média; botões
-**Ouvir** (`/api/tts` -> `<audio>`), **Parar**, **Copiar**, **Baixar .txt**,
-**Baixar .wav**. Banner de aviso se `/api/health` indicar modelos ausentes.
-Leitura de NDJSON com `fetch` + `ReadableStream` + `TextDecoder`, tratando linhas partidas.
-"Leitura atual" única (imagem, lote, PDF ou câmera): cada nova leitura aborta a anterior
-(AbortController) e só a mais recente escreve no resultado, mexe nos indicadores ou fala.
-PDF e lote têm botão Cancelar. No lote, arquivos acima de `max_image_mb`/`max_pdf_mb` são
-marcados como erro sem serem enviados. A câmera usa um token de abertura (getUserMedia
-pendente não liga a câmera se ela foi desligada, a aba mudou ou a página ficou oculta).
-O atalho Espaço (capturar) não age quando o foco está em botão, aba, link ou campo.
+- `npm test` (Vitest, node): `tests/unit/` cobre `core/*` (text, vote, dictionary, prefs).
+- `npm run test:e2e` (Playwright, `playwright.config.js`, webServer `node scripts/serve.mjs --port 8080`):
+  projetos **desktop Chromium**, **Pixel 7 (Chromium, câmera falsa)** e **iPhone 14 (WebKit)**.
+  Localmente pode usar `channel: "msedge"` se os browsers do Playwright não estiverem instalados
+  (variável `LTTS_E2E_CHANNEL`). Cenários: carrega sem erros de console; SW registra e o app abre
+  offline (context.setOffline(true) + reload); OCR de imagem gerada em canvas com acentos;
+  PDF com texto embutido e PDF só-imagem; lote; histórico salva e busca; voz Piper gera WAV
+  (`synthesizeWav`) após baixar; câmera falsa + Capturar (Chromium); manifest válido com
+  share_target e shortcuts; nenhuma requisição a outro host.
+- `npm run check`: verificações estáticas (ids usados no JS existem no HTML; nenhuma URL
+  externa em `web/` fora de comentários/licenças; tamanhos < 100 MB por arquivo; manifest/ícones
+  presentes).
 
-## Modo celular (LAN)
+## Deploy (GitHub Pages)
 
-Contratos completos em [`docs/MOBILE.md`](MOBILE.md). Resumo:
-
-- `python -m ltts --lan` (ou `start-lan.bat`, que chama `start.bat --lan` repassando os
-  argumentos) sobe **dois** `uvicorn.Server` no mesmo processo, servindo a mesma instância de
-  `ltts.api.app` (`asyncio.gather`): HTTP em `127.0.0.1:<--port 8000>` (PC, como sem `--lan`)
-  e HTTPS em `0.0.0.0:<--lan-port 8443>` (env `LTTS_LAN_PORT`) com o certificado de
-  `ltts.net.ensure_certificate` em `CERT_DIR` (env `LTTS_CERT_DIR`, padrão `certs/`).
-  `create_app` recebe o modo por `LTTS_LAN=1`. O console mostra IPs, URLs de pareamento, PIN,
-  QR code (segno, terminal) e a dica de firewall (`netsh ... profile=private,domain` e como
-  apagar as regras de bloqueio do Python, sem alterar o firewall). Se um dos servidores não
-  conseguir abrir a porta, ambos param e o processo sai com código 1 e mensagem em pt-BR.
-- Sem `--lan`, nada muda: só loopback; `--allow-remote` continua por compatibilidade. Os dois
-  modos sobem o uvicorn com `proxy_headers=False` (X-Forwarded-For nunca muda o IP do cliente).
-
-Módulos novos:
-
-| Módulo | Contrato |
-|---|---|
-| `ltts/net.py` | `local_ipv4_addresses() -> list[str]` (sem loopback/link-local; a interface da rota padrão — sondada com UDP "connect" para 192.0.2.1, TEST-NET-1, que rotas de VPN não cobrem — vem primeiro se for privada; depois RFC1918 e CGNAT), `primary_ipv4() -> str \| None`, `ensure_certificate(cert_dir, ips, hostname) -> (cert.pem, key.pem)` (reaproveita se válido por mais 30 dias e o SAN cobre localhost, o hostname e o IP principal `ips[0]` — IPs secundários que mudam a cada boot, como Hyper-V/WSL, não forçam outro certificado; senão RSA 2048/SHA-256, 397 dias, serverAuth; grava também `ltts-local.crt` DER) |
-| `ltts/pairing.py` | `PairingManager` (em memória, thread-safe): `check_token`, `check_pin(pin, client_ip)` (5 erros/IP → bloqueio de 60 s dobrando até 1 h, `PairingLockedError(seconds)`; 30 erros em 10 min → PIN novo e pareamento por PIN suspenso para todos os IPs por 60 s, dobrando até 1 h; bloqueios ativos nunca são descartados da tabela de IPs), `create_session`, `validate_session` (máx. 20 sessões, 7 dias sem uso), `cookie_refresh_due(sid)` (cookie a reenviar, no máx. 1×/dia), `reset`, `info`; singleton `get_pairing()` |
-| `ltts/host_audio.py` | `available()` (Windows + `winsound`), `begin() -> int` (geração de um novo pedido), `play(wav, generation=None) -> float \| None` (duração em s; assíncrono; None sem tocar se houve `stop()`/pedido mais novo depois de `begin()`), `stop()` (também cancela sínteses em andamento); thread-safe |
-
-Regras de acesso em `api.py`: cliente **local** = IP do socket em loopback (sem proxy reverso).
-Local: como antes, sem pareamento. Remoto sem modo LAN → 403. No modo LAN, `Host` precisa ser
-localhost/127.0.0.1/::1, um IP de `local_ipv4_addresses()`, `hostname` ou `hostname.local`
-(senão 400, anti-DNS-rebinding — vale também com `--allow-remote`, que só desliga o filtro
-de Host fora do modo LAN); POST cross-origin → 403. Rotas públicas para remotos:
-`GET /pair`, `GET /static/*`, `GET /favicon.svg`, `GET /ltts-local.crt`, `POST /api/pair`,
-`GET /api/health`. Demais rotas sem sessão: `/api/*` → 401 (`"Este aparelho não está
-pareado. Escaneie o QR code ou digite o PIN."`), páginas → 303 para `/pair`. Cookie
-`ltts_session` (`HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`), reenviado com o
-mesmo id no máx. uma vez por dia enquanto a sessão é usada (expira 7 dias após o último uso).
-
-Rotas novas:
-
-| Método/rota | Quem | Entrada | Saída |
-|---|---|---|---|
-| `GET /pair` | todos | `?token=` opcional | token válido: sessão + Set-Cookie + 303 → `/`; senão `static/pair.html` |
-| `POST /api/pair` | remoto | JSON `{"pin"}` | 200 `{"ok":true}` + Set-Cookie; 401; 429 `{"detail","retry_after"}` |
-| `GET /api/pairing` | só local | — | `{"enabled","lan_port","ips","urls":[{"ip","url","qr_svg"}],"pin","sessions","cert_url"}` |
-| `POST /api/pairing/reset` | só local | — | novo token/PIN, sessões revogadas; mesmo formato |
-| `GET /ltts-local.crt` | todos | — | DER `application/x-x509-ca-cert` (404 sem modo LAN) |
-| `POST /api/host-audio/play` | pareado/local | JSON `{"text","voice","speed"}` | 202 `{"ok":true,"duration_s"}`; 200 `{"ok":false,"cancelled":true,"duration_s":0}` se um stop/pedido mais novo chegou durante a síntese (nada toca); 501 fora do Windows |
-| `POST /api/host-audio/stop` | pareado/local | — | 200 `{"ok":true}` (também cancela um play ainda sintetizando) |
-
-`GET /api/health` ganha `client_is_local`, `lan`, `host_audio` e `paired`.
-
-Frontend do modo celular: botão "Conectar celular" (PC com LAN: QR `qr_svg`, PIN, URLs,
-"Gerar novo PIN/QR"); qualquer 401 → `/pair`; seletor "Tocar em: Este aparelho / Computador /
-Ambos" (remoto com `host_audio`); layout mobile (`max-width: 760px` / `pointer: coarse`) com
-vídeo em tela cheia, botões flutuantes ≥ 48 px, bottom sheet e `safe-area-inset`; câmera
-`facingMode: environment`, lanterna (`torch`, se suportada), Wake Lock na leitura contínua;
-fallback "Tirar foto" (`capture="environment"`); redução para ≤ 2560 px / JPEG 0,9 no cliente;
-destravar o `<audio>` no 1º toque (iOS).
-
-## `scripts/setup_models.py`
-
-Única parte que usa a internet. Idempotente (pula o que já existe e é válido).
-`python scripts/setup_models.py [--voices all|default|id1,id2] [--skip-ocr] [--skip-tts] [--force]`.
-- EasyOCR: instancia `easyocr.Reader(["pt","en"], gpu=False, model_storage_directory=EASYOCR_DIR,
-  user_network_directory=EASYOCR_DIR/"user_network", download_enabled=True, verbose=False)`
-  (baixa `craft_mlt_25k.pth` e `latin_g2.pth`).
-- Piper: baixa `.onnx` e `.onnx.json` de cada voz (`VoiceSpec.onnx_url/config_url`) com
-  `urllib.request`, gravando em `.part` e renomeando ao final; mostra progresso.
-- Ao final, faz uma verificação offline (carrega o Reader com `download_enabled=False` e
-  cada voz com Piper) e imprime um resumo. Arquivo que não carrega é renomeado para
-  `<nome>.bad` (a próxima execução baixa de novo); páginas HTML salvas no lugar do modelo
-  são tratadas como inválidas. O `install.bat` repassa `--force`.
+`.github/workflows/pages.yml`: em push na `main` → job `test` (npm ci, `npm test`,
+`npm run check`, `npx playwright install --with-deps chromium webkit`, `npm run test:e2e`) →
+job `deploy` (troca `__BUILD__` em `web/sw.js` pelo SHA curto, `actions/upload-pages-artifact`
+com `path: web`, `actions/deploy-pages`). Requer, uma vez, **Settings → Pages → Source:
+GitHub Actions**. Arquivos > 50 MB geram aviso no push (limite rígido do GitHub: 100 MB); o
+Pages aceita sites de até 1 GB.

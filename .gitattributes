@@ -24,3 +24,13 @@
 *.zip binary
 *.woff binary
 *.woff2 binary
+*.wasm binary
+*.data binary
+*.gz binary
+*.bcmap binary
+*.pfb binary
+*.ttf binary
+
+# Bibliotecas e modelos de terceiros: sem diff e fora das estatísticas de linguagem
+web/vendor/** -diff linguist-vendored
+web/models/** -diff linguist-vendored
