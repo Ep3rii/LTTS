@@ -263,5 +263,5 @@ git checkout v2.0.0
   vozes do sistema não dependem dela.
 - O dicionário `pt_br_50k.txt` (FrequencyWords, © Hermit Dave) é **CC-BY-SA 4.0**: mantenha a
   atribuição.
-- O código do próprio LTTS ainda não tem uma licença definida; sem ela, valem os direitos autorais
-  padrão do autor.
+- O código do próprio LTTS é distribuído sob a licença [MIT](LICENSE). Para relatar uma
+  vulnerabilidade, veja a [política de segurança](SECURITY.md).

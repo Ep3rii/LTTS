@@ -4,7 +4,7 @@
   "private": true,
   "description": "LTTS — leitura de texto (OCR) e fala, 100% no navegador do aparelho. PWA hospedado no GitHub Pages.",
   "type": "module",
-  "license": "SEE LICENSE IN README.md",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ep3rii/LTTS.git"
